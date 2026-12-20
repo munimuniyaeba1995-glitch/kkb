@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#efbea3">
+<title>ニュルっと角栓取り</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#d9987c;
+    font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;
+    -webkit-tap-highlight-color:transparent}
+  canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;height:100dvh}
+  #hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;
+    padding:calc(env(safe-area-inset-top) + 10px) 12px 0;pointer-events:none;color:#5a2b1e;gap:8px}
+  .col{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+  .pill{background:rgba(255,250,245,.86);border-radius:999px;padding:5px 13px;font-weight:800;
+    box-shadow:0 2px 8px rgba(90,40,25,.15);font-size:14px;white-space:nowrap}
+  #score{font-size:20px;transition:transform .12s}
+  #score.bump{transform:scale(1.18)}
+  #combo{color:#e0457b;display:none}
+  #toggles{display:flex;gap:6px;pointer-events:auto}
+  #toggles button{border:0;background:rgba(255,250,245,.86);border-radius:999px;width:40px;height:40px;
+    font-size:19px;box-shadow:0 2px 8px rgba(90,40,25,.15);cursor:pointer}
+  #toggles button.off{opacity:.45}
+  #hint{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 14px);text-align:center;
+    pointer-events:none;color:#fff;font-weight:800;font-size:15px;text-shadow:0 1px 4px rgba(90,30,20,.7);padding:0 16px}
+  .ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+    background:rgba(70,30,20,.35);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+  .ov.show{display:flex}
+  .ov.bottom{align-items:flex-end;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;
+    padding-bottom:calc(env(safe-area-inset-bottom) + 18px)}
+  .card{background:#fffaf5;border-radius:22px;padding:22px 22px 18px;max-width:340px;width:calc(100% - 48px);
+    text-align:center;color:#5a2b1e;box-shadow:0 10px 30px rgba(60,20,10,.3)}
+  .card h1{margin:0 0 6px;font-size:28px;line-height:1.2;color:#c2410c}
+  .card h2{margin:0 0 6px;font-size:24px;color:#c2410c}
+  .card p{margin:6px 0;font-size:14px;line-height:1.6}
+  .card .big{font-size:34px;font-weight:900;color:#e0457b;margin:4px 0}
+  .card small{display:block;color:#a0705e;font-size:11.5px;margin-top:10px;line-height:1.5}
+  .btn{display:block;width:100%;border:0;border-radius:14px;padding:14px;margin-top:10px;font-size:17px;
+    font-weight:800;cursor:pointer;background:linear-gradient(#ff8a5c,#f0603a);color:#fff;
+    box-shadow:0 4px 0 #c2410c}
+  .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #c2410c}
+  .btn.sub{background:#f3e3d9;color:#7a3a26;box-shadow:0 4px 0 #d9bfae}
+  .rules{text-align:left;background:#fbeee5;border-radius:12px;padding:8px 12px;font-size:13px}
+  .g{color:#16a34a;font-weight:800}.o{color:#ea580c;font-weight:800}
+  #hapl{position:fixed;left:-200px;top:-200px;opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="col">
+    <div class="pill" id="score">0</div>
+    <div class="pill" id="combo"></div>
+  </div>
+  <div class="col" style="align-items:flex-end">
+    <div id="toggles">
+      <button id="bSound" aria-label="効果音">🔊</button>
+      <button id="bVib" aria-label="バイブ">📳</button>
+    </div>
+    <div class="pill" id="left"></div>
+  </div>
+</div>
+<div id="hint"></div>
+
+<div class="ov show" id="ovTitle"><div class="card">
+  <h1>ニュルっと<br>角栓取り</h1>
+  <div class="rules">
+    ① 黒いポツポツを<b>長押し</b>でギュ〜ッ<br>
+    ② ゲージが<span class="g">緑ゾーン</span>で指をはなすと<b>ニュルン!</b><br>
+    ③ <span class="o">押しすぎ</span>るとブチッと切れる…<br>
+    ④ 仕上げは毛穴パックをベリベリ〜
+  </div>
+  <button class="btn" id="bStart">はじめる</button>
+  <small>音とバイブが出ます(マナーモード注意)。<br>バイブはAndroidがいちばん気持ちいいです。iPhoneは一部の操作だけ軽く震えます。</small>
+</div></div>
+
+<div class="ov" id="ovClear"><div class="card">
+  <h2>鼻スッキリ!</h2>
+  <p id="clearStats"></p>
+  <button class="btn" id="bPack">毛穴パックで仕上げる</button>
+  <button class="btn sub" id="bNext1">次の鼻へ</button>
+</div></div>
+
+<div class="ov bottom" id="ovResult"><div class="card">
+  <p style="margin:0">ごっそり</p>
+  <div class="big" id="resCount"></div>
+  <p id="resStats"></p>
+  <button class="btn" id="bNext2">次の鼻へ</button>
+</div></div>
+
+<label id="hapl"><input type="checkbox" switch id="haps"></label>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const cv = $('c'), ctx = cv.getContext('2d');
+const scene = document.createElement('canvas'), sctx = scene.getContext('2d');
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const TAU = Math.PI * 2;
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('kkb_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('kkb_' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+let W = 0, H = 0, DPR = 1, S = 1;
+let skinTex = null;
+let mode = 'title';            // title | squeeze | clear | pack | result
+let pores = [], fx = [], texts = [], flyers = [];
+let score = 0, combo = 0, bestCombo = 0, perfects = 0, round = 0;
+let held = null, pointerId = null, focus = null;
+let shake = 0, clearTimer = -1;
+let pack = null;
+let soundOn = store.get('sound', true), vibOn = store.get('vib', true);
+let best = store.get('best', { score: 0, len: 0, pack: 0 });
+
+/* ======================= Sound (Web Audio, all synthesized) ======================= */
+let AC = null, master, noiseBuf, sq, tear;
+function initAudio() {
+  if (AC) { if (AC.state !== 'running') AC.resume(); return; }
+  const C = window.AudioContext || window.webkitAudioContext;
+  if (!C) return;
+  AC = new C();
+  master = AC.createGain(); master.gain.value = soundOn ? 1 : 0;
+  const comp = AC.createDynamicsCompressor();
+  master.connect(comp); comp.connect(AC.destination);
+  noiseBuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+  // squeeze loop: wet creaky noise + low groan
+  sq = {};
+  sq.src = noiseSrc(true);
+  sq.bp = AC.createBiquadFilter(); sq.bp.type = 'bandpass'; sq.bp.frequency.value = 300; sq.bp.Q.value = 6;
+  sq.g = AC.createGain(); sq.g.gain.value = 0;
+  sq.src.connect(sq.bp); sq.bp.connect(sq.g); sq.g.connect(master);
+  sq.osc = AC.createOscillator(); sq.osc.type = 'sawtooth'; sq.osc.frequency.value = 55;
+  sq.lp = AC.createBiquadFilter(); sq.lp.type = 'lowpass'; sq.lp.frequency.value = 220;
+  sq.og = AC.createGain(); sq.og.gain.value = 0;
+  sq.osc.connect(sq.lp); sq.lp.connect(sq.og); sq.og.connect(master);
+  sq.lfo = AC.createOscillator(); sq.lfo.frequency.value = 7;
+  sq.lfoG = AC.createGain(); sq.lfoG.gain.value = 80;
+  sq.lfo.connect(sq.lfoG); sq.lfoG.connect(sq.bp.frequency);
+  sq.src.start(); sq.osc.start(); sq.lfo.start();
+
+  // tear loop: crackly high noise (pore pack)
+  tear = {};
+  tear.src = noiseSrc(true);
+  tear.hp = AC.createBiquadFilter(); tear.hp.type = 'bandpass'; tear.hp.frequency.value = 2500; tear.hp.Q.value = .8;
+  tear.am = AC.createGain(); tear.am.gain.value = .5;
+  tear.lfo = AC.createOscillator(); tear.lfo.type = 'square'; tear.lfo.frequency.value = 31;
+  tear.lfoG = AC.createGain(); tear.lfoG.gain.value = .5;
+  tear.lfo.connect(tear.lfoG); tear.lfoG.connect(tear.am.gain);
+  tear.g = AC.createGain(); tear.g.gain.value = 0;
+  tear.src.connect(tear.hp); tear.hp.connect(tear.am); tear.am.connect(tear.g); tear.g.connect(master);
+  tear.src.start(); tear.lfo.start();
+}
+function noiseSrc(loop) { const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = loop; return s; }
+function env(g, t, a, peak, dec) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + a);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec);
+}
+function tone(type, f0, f1, dur, vol, delay = 0) {
+  const t = AC.currentTime + delay;
+  const o = AC.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = AC.createGain(); env(g, t, Math.min(.01, dur * .2), vol, dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + .05);
+  return o;
+}
+function noise(dur, type, f0, f1, q, vol, delay = 0) {
+  const t = AC.currentTime + delay;
+  const s = noiseSrc(false);
+  const f = AC.createBiquadFilter(); f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = AC.createGain(); env(g, t, .004, vol, dur);
+  s.connect(f); f.connect(g); g.connect(master);
+  s.start(t, Math.random() * 1.5); s.stop(t + dur + .05);
+}
+const sfx = {
+  ok() { return AC && soundOn; },
+  squeezeSet(P, sweet, over) {
+    if (!AC) return; const t = AC.currentTime;
+    sq.g.gain.setTargetAtTime(.06 + P * .24, t, .03);
+    sq.bp.frequency.setTargetAtTime(180 + P * 650, t, .05);
+    sq.og.gain.setTargetAtTime(.03 + P * .09, t, .03);
+    sq.osc.frequency.setTargetAtTime(45 + P * 45, t, .05);
+    sq.lfo.frequency.setTargetAtTime(sweet ? 17 : over ? 29 : 4 + P * 6, t, .05);
+    sq.lfoG.gain.setTargetAtTime(sweet ? 260 : over ? 160 : 90, t, .05);
+  },
+  squeezeOff() {
+    if (!AC) return; const t = AC.currentTime;
+    sq.g.gain.setTargetAtTime(0, t, .03); sq.og.gain.setTargetAtTime(0, t, .03);
+  },
+  tearSet(v) { if (!AC) return; const t = AC.currentTime;
+    tear.g.gain.setTargetAtTime(v * .32, t, .03); tear.hp.frequency.setTargetAtTime(1500 + v * 3000, t, .05);
+    tear.lfo.frequency.setTargetAtTime(18 + v * 40, t, .05); },
+  press() { if (!this.ok()) return; tone('sine', 130, 70, .07, .25); },
+  // ニュルルッ: wet slide + bubbles, length scales with plug length
+  squelch(len01, perfect) {
+    if (!this.ok()) return;
+    const dur = .22 + len01 * .45;
+    const o = tone('sine', 250, 65, dur, .5);
+    const lfo = AC.createOscillator(); lfo.frequency.value = 19;
+    const lg = AC.createGain(); lg.gain.value = 35; lfo.connect(lg); lg.connect(o.frequency);
+    lfo.start(); lfo.stop(AC.currentTime + dur + .05);
+    noise(dur, 'bandpass', 1500, 280, 3, .32);
+    const n = 4 + Math.round(len01 * 7);
+    for (let i = 0; i < n; i++) tone('sine', rand(320, 760), rand(140, 300), .045, perfect ? .14 : .1, i * dur / n);
+  },
+  pop() { if (!this.ok()) return;
+    tone('sine', 560, 110, .1, .55); noise(.025, 'highpass', 3000, 2500, 1, .18); },
+  chime(c) { if (!this.ok()) return;
+    const b = 880 * Math.pow(2, Math.min(c, 10) * 2 / 12);
+    tone('sine', b, b, .25, .14, .02); tone('sine', b * 1.5, b * 1.5, .35, .1, .09); },
+  crack() { if (!this.ok()) return;
+    noise(.035, 'highpass', 2600, 2400, .7, .65); noise(.03, 'highpass', 1900, 1700, .7, .5, .05);
+    tone('sine', 150, 40, .2, .55); tone('square', 95, 50, .08, .1); },
+  retract() { if (!this.ok()) return; tone('sine', 240, 130, .18, .16); noise(.14, 'lowpass', 700, 200, 1, .1); },
+  tick(n) { if (!this.ok()) return;
+    noise(.014, 'bandpass', rand(2200, 5200), rand(1800, 4000), 2, Math.min(.6, .28 + n * .06));
+    if (Math.random() < .5) tone('square', rand(1400, 2600), rand(900, 1400), .012, .035); },
+  fanfare() { if (!this.ok()) return;
+    [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, .22, .18, i * .09));
+    tone('sine', 1568, 1568, .5, .08, .4); }
+};
+
+/* ======================= Haptics ======================= */
+const hasVib = typeof navigator.vibrate === 'function';
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function haptic(pattern, inGesture) {
+  if (!vibOn) return;
+  if (hasVib) { try { navigator.vibrate(pattern); } catch (e) {} }
+  else if (isIOS && inGesture) { try { $('hapl').click(); } catch (e) {} }   // iOS 18+ switch trick: one light tap
+}
+
+/* ======================= Layout / skin texture ======================= */
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = scene.width = Math.round(W * DPR);
+  cv.height = scene.height = Math.round(H * DPR);
+  S = Math.min(W, H) / 400;
+  buildSkin();
+  if (pack) layoutPack();
+}
+function buildSkin() {
+  const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+  const g = c.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  let gr = g.createRadialGradient(W * .5, H * .42, 0, W * .5, H * .42, Math.max(W, H) * .75);
+  gr.addColorStop(0, '#f8d4be'); gr.addColorStop(.55, '#efbea3'); gr.addColorStop(1, '#d9987c');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  for (const sx of [-.05, 1.05]) {
+    gr = g.createRadialGradient(W * sx, H * .75, 0, W * sx, H * .75, W * .55);
+    gr.addColorStop(0, 'rgba(170,95,70,.45)'); gr.addColorStop(1, 'rgba(170,95,70,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  }
+  for (const sx of [.2, .8]) {
+    g.save(); g.translate(W * sx, H * 1.04); g.scale(1, .45);
+    const R = W * .22;
+    gr = g.createRadialGradient(0, 0, 0, 0, 0, R);
+    gr.addColorStop(0, 'rgba(60,25,18,.85)'); gr.addColorStop(.6, 'rgba(110,50,35,.4)'); gr.addColorStop(1, 'rgba(110,50,35,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill(); g.restore();
+  }
+  g.save(); g.translate(W * .5, H * .33); g.scale(.7, 1);
+  const HR = Math.min(W, H) * .45;
+  gr = g.createRadialGradient(0, 0, 0, 0, 0, HR);
+  gr.addColorStop(0, 'rgba(255,248,240,.55)'); gr.addColorStop(1, 'rgba(255,248,240,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, HR, 0, TAU); g.fill(); g.restore();
+  const n = Math.round(W * H / 40);
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = Math.random() < .5 ? 'rgba(255,255,255,.08)' : 'rgba(120,60,40,.07)';
+    g.fillRect(Math.random() * W, Math.random() * H, 1.2, 1.2);
+  }
+  const m = Math.round(W * H / 900);
+  for (let i = 0; i < m; i++) {
+    const x = Math.random() * W, y = Math.random() * H, r = rand(.6, 1.4) * S;
+    g.fillStyle = 'rgba(120,55,40,.18)'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.arc(x - r * .4, y - r * .5, r * .6, 0, TAU); g.fill();
+  }
+  g.strokeStyle = 'rgba(140,70,50,.06)'; g.lineWidth = 1;
+  for (let i = 0; i < 40; i++) {
+    const x = Math.random() * W, y = Math.random() * H, l = rand(20, 70) * S, a = rand(0, Math.PI);
+    g.beginPath(); g.moveTo(x, y);
+    g.quadraticCurveTo(x + Math.cos(a) * l * .5 + rand(-8, 8), y + Math.sin(a) * l * .5 + rand(-8, 8), x + Math.cos(a) * l, y + Math.sin(a) * l);
+    g.stroke();
+  }
+  skinTex = c;
+}
+
+/* ======================= Rounds / pores ======================= */
+function makePore(nx, ny, big) {
+  const ru = big ? rand(11, 13) : rand(5.5, 9);
+  const lenU = big ? rand(85, 115) : ru * rand(4, 7.5);
+  const lo = rand(.6, .72), w = big ? rand(.08, .11) : rand(.13, .2);
+  return { nx, ny, ru, lenU, big, ang: rand(0, TAU), curl: rand(.6, 1.6), phase: rand(0, 6),
+    lo, hi: Math.min(lo + w, .95), rate: big ? rand(.38, .48) : rand(.45, .65),
+    state: 'idle', p: 0, ext: 0, red: 0, t: rand(0, 10), result: null, extT: 0, extDur: .3, extFrom: 0, vib: 0, broken: false };
+}
+function newRound() {
+  round++;
+  pores = []; fx = []; texts = []; flyers = []; held = null; focus = null; pack = null;
+  combo = 0; clearTimer = -1;
+  const count = Math.min(8 + round * 2, 16);
+  const minD = 68 * S;
+  let tries = 0, bigs = 0;
+  while (pores.length < count && tries < 3000) {
+    tries++;
+    const nx = rand(.1, .9), ny = rand(.17, .86);
+    if (ny > .78 && (nx < .38 || nx > .62)) continue;               // nostrils
+    const x = nx * W, y = ny * H;
+    if (pores.some(p => Math.hypot(p.nx * W - x, p.ny * H - y) < minD)) continue;
+    const big = bigs < 1 + (round > 2 ? 1 : 0) && Math.random() < .25;
+    if (big) bigs++;
+    pores.push(makePore(nx, ny, big));
+  }
+  updateHud();
+}
+function remaining() { return pores.filter(p => p.state !== 'done').length; }
+
+function extTarget(p) {
+  const P = p.p;
+  if (P < .08) return 0;
+  const f = P < p.lo ? .5 * Math.pow((P - .08) / (p.lo - .08), 1.4) : .5 + .18 * clamp((P - p.lo) / (1 - p.lo), 0, 1);
+  return f * p.lenU;
+}
+
+function release(p) {
+  sfx.squeezeOff();
+  if (p.p >= p.lo) {
+    const perfect = p.p <= p.hi;
+    p.state = 'extract'; p.extT = 0; p.extFrom = p.ext; p.result = perfect ? 'perfect' : 'good';
+    const len01 = clamp((p.lenU - 20) / 95, 0, 1);
+    p.extDur = .22 + len01 * .45;
+    sfx.squelch(len01, perfect);
+    haptic(perfect ? [12, 22, 12, 22, 12, 22, Math.round(70 + len01 * 90)] : [30, 30, 50], true);
+  } else {
+    p.state = 'retract';
+    sfx.retract(); haptic(12, true);
+    addText(p.nx * W, p.ny * H - 30 * S, p.p < .2 ? 'もっと長押し!' : 'まだ早い…', '#7a3a26', 16);
+  }
+}
+function finishExtract(p) {
+  const x = p.nx * W, y = p.ny * H, mm = p.lenU / 12;
+  const perfect = p.result === 'perfect';
+  p.state = 'done'; p.red = perfect ? .2 : .55;
+  if (perfect) { combo++; perfects++; bestCombo = Math.max(bestCombo, combo); } else combo = 0;
+  const mult = perfect ? 2 * (1 + (combo - 1) * .25) : 1;
+  const pts = Math.round(mm * 100 * mult * (p.big ? 1.5 : 1));
+  score += pts;
+  let rec = false;
+  if (mm > best.len) { best.len = mm; rec = true; store.set('best', best); }
+  flyers.push({ sx: x, sy: y, ang: p.ang, lenU: p.lenU, wU: p.ru * .95, curl: p.curl, phase: p.phase, t: 0, spin: rand(-6, 6) });
+  for (let i = 0; i < 16; i++) {
+    const a = rand(0, TAU), v = rand(60, 220) * S;
+    fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60 * S, life: rand(.4, .8), max: .8, r: rand(1.2, 3.2) * S, c: '243,228,180' });
+  }
+  if (perfect) for (let i = 0; i < 8; i++) {
+    const a = rand(0, TAU), v = rand(80, 160) * S;
+    fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: .6, max: .6, r: 2.5 * S, c: '255,255,255', star: true });
+  }
+  addText(x, y - 26 * S, (perfect ? 'PERFECT! ' : 'GOOD ') + mm.toFixed(1) + 'mm', perfect ? '#16a34a' : '#ea580c', perfect ? 22 : 18);
+  addText(x, y - 2 * S, '+' + pts, '#e0457b', 16);
+  if (p.big) addText(x, y - 50 * S, '大物!!', '#c2410c', 24);
+  if (rec) addText(x, y + 22 * S, '最長記録!', '#c2410c', 15);
+  sfx.pop(); if (perfect) sfx.chime(combo);
+  updateHud();
+  checkClear();
+}
+function breakPore(p) {
+  if (held === p) held = null;
+  sfx.squeezeOff();
+  p.state = 'done'; p.broken = true; p.red = 1; p.ext = 0;
+  combo = 0;
+  score += Math.round(p.lenU / 12 * 20);
+  sfx.crack(); haptic([90, 40, 45]);
+  shake = 9 * S;
+  const x = p.nx * W, y = p.ny * H;
+  for (let i = 0; i < 10; i++) {
+    const a = rand(0, TAU), v = rand(40, 140) * S;
+    fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(.3, .6), max: .6, r: rand(1, 2.4) * S, c: '220,90,80' });
+  }
+  addText(x, y - 26 * S, 'ブチッ…', '#dc2626', 24);
+  addText(x, y, '押しすぎ!', '#7a3a26', 14);
+  updateHud();
+  checkClear();
+}
+function checkClear() {
+  if (remaining() === 0 && clearTimer < 0) clearTimer = 1.1;
+}
+function addText(x, y, text, color, size) { texts.push({ x, y, text, color, size, t: 0 }); }
+
+/* ======================= Pore pack ======================= */
+function startPack() {
+  mode = 'pack';
+  pack = { peel: 0, drag: false, plugs: [], got: 0, speed: 0, done: false, doneT: 0, lastX: 0, lastT: 0, lastTick: 0, lastVib: 0, lastHapI: 0 };
+  const n = Math.round(rand(80, 115) + round * 4);
+  for (let i = 0; i < n; i++)
+    pack.plugs.push({ u: rand(.03, .97), v: rand(.07, .93), l: rand(1.5, 4.8), lean: rand(-1, 1), got: false });
+  layoutPack();
+  setHint('シートをつかんで 右へ ベリベリ〜 →');
+  updateHud();
+}
+function layoutPack() {
+  pack.sw = Math.min(W * .86, 560);
+  pack.sh = Math.min(pack.sw * .62, H * .42);
+  pack.sx = (W - pack.sw) / 2; pack.sy = H * .5 - pack.sh / 2;
+}
+function finishPack() {
+  pack.done = true; pack.drag = false;
+  sfx.tearSet(0); sfx.fanfare();
+  haptic([40, 40, 40, 40, 140]);
+  const pts = pack.got * 30;
+  score += pts;
+  if (pack.got > best.pack) best.pack = pack.got;
+  if (score > best.score) best.score = score;
+  store.set('best', best);
+  updateHud();
+  setTimeout(() => {
+    $('resCount').textContent = pack.got + '本!';
+    $('resStats').innerHTML = `パック +${pts}点 / 合計 <b>${score}</b>点<br>ハイスコア ${best.score}・最長 ${best.len.toFixed(1)}mm`;
+    mode = 'result'; show('ovResult'); setHint('');
+  }, 900);
+}
+
+/* ======================= Input ======================= */
+cv.addEventListener('pointerdown', e => {
+  initAudio();
+  if (pointerId !== null) return;
+  pointerId = e.pointerId;
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  const x = e.clientX, y = e.clientY;
+  if (mode === 'squeeze') {
+    let pick = null, bd = 1e9;
+    for (const p of pores) {
+      if (p.state !== 'idle' && p.state !== 'retract') continue;
+      const d = Math.hypot(p.nx * W - x, p.ny * H - y);
+      const lim = Math.max(p.ru * S * 3.2, 30);
+      if (d < lim && d < bd) { bd = d; pick = p; }
+    }
+    if (pick) {
+      held = pick; pick.state = 'hold'; pick.vib = 0;
+      setFocus(pick);
+      sfx.press(); haptic(10, true);
+    }
+  } else if (mode === 'pack' && !pack.done) {
+    pack.drag = true; pack.lastX = x; pack.lastT = performance.now();
+    haptic(8, true);
+  }
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerId !== pointerId || mode !== 'pack' || !pack || !pack.drag || pack.done) return;
+  const now = performance.now();
+  const dx = e.clientX - pack.lastX; pack.lastX = e.clientX;
+  const dtm = Math.max(1, now - pack.lastT); pack.lastT = now;
+  if (dx <= 0) return;
+  pack.peel = Math.min(1, pack.peel + dx / pack.sw);
+  pack.speed = Math.max(pack.speed, dx / dtm * 1000);
+  let gotNow = 0;
+  for (const q of pack.plugs) if (!q.got && q.u <= pack.peel) { q.got = true; gotNow++; pack.got++; }
+  if (gotNow) {
+    if (now - pack.lastTick > 16) { sfx.tick(gotNow); pack.lastTick = now; }
+    if (now - pack.lastVib > 30) { haptic(Math.min(28, 6 + gotNow * 5), now - pack.lastHapI > 120); pack.lastVib = now; if (now - pack.lastHapI > 120) pack.lastHapI = now; }
+    const px = pack.sx + pack.peel * pack.sw;
+    if (Math.random() < .5) fx.push({ x: px, y: pack.sy + rand(0, pack.sh), vx: rand(-30, 30) * S, vy: rand(-60, -10) * S, life: .5, max: .5, r: 2 * S, c: '255,255,255', star: true });
+  }
+  updateHud();
+  if (pack.peel >= 1) finishPack();
+});
+function pointerUp(e) {
+  if (e.pointerId !== pointerId) return;
+  pointerId = null;
+  if (held) { const p = held; held = null; if (p.state === 'hold') release(p); }
+  if (pack) pack.drag = false;
+}
+cv.addEventListener('pointerup', pointerUp);
+cv.addEventListener('pointercancel', pointerUp);
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+function setFocus(p) {
+  const x = p.nx * W, y = p.ny * H;
+  const L = 64 * S;
+  let lx = x, ly = y - 125 * S;
+  if (ly - L - 20 * S < 60) { ly = clamp(y, L + 70, H - L - 20); lx = x < W / 2 ? x + 130 * S : x - 130 * S; }
+  lx = clamp(lx, L + 14, W - L - 14);
+  focus = { p, lx, ly, L, a: 0, zoom: 2.5 };
+}
+
+/* ======================= Update ======================= */
+function update(dt) {
+  for (const p of pores) {
+    p.t += dt;
+    if (p.state === 'hold') {
+      p.p += dt * p.rate * (.6 + p.p);
+      if (p.p >= 1) { breakPore(p); continue; }
+      p.ext += (extTarget(p) - p.ext) * Math.min(1, dt * 10);
+      const sweet = p.p >= p.lo && p.p <= p.hi, over = p.p > p.hi;
+      p.red = Math.max(p.red, over ? (p.p - p.hi) / (1 - p.hi) : 0);
+      p.vib -= dt;
+      if (p.vib <= 0) {
+        p.vib = sweet ? .05 : over ? .035 : .11 - p.p * .05;
+        haptic(Math.round(sweet ? 18 : over ? 30 : 4 + p.p * 14));
+      }
+      sfx.squeezeSet(p.p, sweet, over);
+      if (over) shake = Math.max(shake, (p.p - p.hi) / (1 - p.hi) * 5 * S);
+    } else if (p.state === 'retract') {
+      p.p = Math.max(0, p.p - dt * 1.1);
+      p.ext += (extTarget(p) - p.ext) * Math.min(1, dt * 8);
+      p.red = Math.max(0, p.red - dt * .3);
+      if (p.p <= 0 && p.ext < .5) { p.state = 'idle'; p.ext = 0; }
+    } else if (p.state === 'extract') {
+      p.extT += dt;
+      const k = clamp(p.extT / p.extDur, 0, 1);
+      const e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      p.ext = lerp(p.extFrom, p.lenU, e);
+      if (k >= 1) finishExtract(p);
+    } else if (p.state === 'done') {
+      const tgt = p.broken ? .55 : 0;
+      p.red = Math.max(tgt, p.red - dt * .25);
+    }
+  }
+  if (focus) {
+    const st = focus.p.state;
+    const want = (st === 'hold' || st === 'extract') ? 1 : 0;
+    focus.a = clamp(focus.a + (want ? dt * 8 : -dt * 4), 0, 1);
+    const p = focus.p;
+    const span = Math.max(p.ext, p.lenU * .55) * S * .55 + p.ru * S * 1.6;
+    focus.zoom += (clamp(focus.L * .9 / span, 1.4, 3.2) - focus.zoom) * Math.min(1, dt * 4);
+    if (!want && focus.a <= 0) focus = null;
+  }
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i]; f.life -= dt;
+    if (f.life <= 0) { fx.splice(i, 1); continue; }
+    f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.star ? 0 : 420 * S) * dt;
+  }
+  for (let i = texts.length - 1; i >= 0; i--) {
+    const t = texts[i]; t.t += dt; t.y -= 28 * S * dt;
+    if (t.t > 1.3) texts.splice(i, 1);
+  }
+  for (let i = flyers.length - 1; i >= 0; i--) {
+    const f = flyers[i]; f.t += dt / .75;
+    if (f.t >= 1) { flyers.splice(i, 1); bumpScore(); haptic(6); }
+  }
+  shake = Math.max(0, shake - dt * 30 * S);
+  if (pack) {
+    pack.speed *= Math.exp(-dt * 9);
+    sfx.tearSet(pack.drag && !pack.done ? clamp(pack.speed / (900 * S), 0, 1) : 0);
+    if (pack.done) pack.doneT += dt;
+  }
+  if (clearTimer > 0) {
+    clearTimer -= dt;
+    if (clearTimer <= 0 && mode === 'squeeze') {
+      if (score > best.score) { best.score = score; store.set('best', best); }
+      $('clearStats').innerHTML = `PERFECT ${perfects}回 / 最大コンボ ${bestCombo}<br>スコア <b>${score}</b>`;
+      mode = 'clear'; show('ovClear'); setHint('');
+    }
+  }
+}
+
+/* ======================= Render ======================= */
+function circle(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+function rrPath(g, x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+// The plug: oxidized black head at the tip, creamy sebum body toward the base.
+function drawPlug(g, x, y, ang, len, w, curl, phase) {
+  if (len < .5) return;
+  const n = Math.max(3, Math.ceil(len / (w * .3)));
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  const head = Math.max(w * 1.5, 1);
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, a = u * len;
+    const off = Math.sin(u * Math.PI * curl + phase) * w * .9 * u;
+    let r = w * (1 - .28 * u);
+    if (a > len - w * .6) r *= .75 + .25 * Math.sqrt(Math.max(0, (len - a) / (w * .6)));
+    const d = clamp((a - (len - head)) / head, 0, 1);
+    pts.push([x + ca * a - sa * off, y + sa * a + ca * off, Math.max(r, w * .35), d]);
+  }
+  g.fillStyle = 'rgba(90,40,25,.22)';
+  for (const q of pts) circle(g, q[0] + w * .35, q[1] + w * .55, q[2]);
+  for (const q of pts) {
+    const d = Math.pow(q[3], .7);
+    g.fillStyle = `rgb(${lerp(244, 52, d) | 0},${lerp(232, 42, d) | 0},${lerp(192, 34, d) | 0})`;
+    circle(g, q[0], q[1], q[2]);
+  }
+  for (const q of pts) {
+    g.fillStyle = `rgba(255,255,248,${.55 * (1 - q[3] * .75)})`;
+    circle(g, q[0] - q[2] * .32, q[1] - q[2] * .36, q[2] * .42);
+  }
+}
+
+function drawPore(g, p) {
+  const x = p.nx * W, y = p.ny * H, r = p.ru * S;
+  if (p.red > .01) {
+    const gr = g.createRadialGradient(x, y, 0, x, y, r * 5.5);
+    gr.addColorStop(0, `rgba(228,70,70,${.38 * p.red})`); gr.addColorStop(1, 'rgba(228,70,70,0)');
+    g.fillStyle = gr; circle(g, x, y, r * 5.5);
+  }
+  if (p.state === 'done') {
+    g.fillStyle = 'rgba(150,70,60,.32)'; circle(g, x, y, r * .7);
+    g.fillStyle = 'rgba(255,255,255,.2)'; circle(g, x - r * .25, y - r * .3, r * .3);
+    if (p.broken) {
+      g.fillStyle = '#efe0b8'; circle(g, x, y, r * .55);
+      g.fillStyle = 'rgba(120,80,50,.5)'; circle(g, x + r * .1, y + r * .1, r * .25);
+    }
+    return;
+  }
+  if (p.state === 'hold' || p.state === 'extract') {
+    const P = p.p;
+    // fingertip pressure dents on both sides, blanching in the middle
+    const pa = p.ang + Math.PI / 2, dist = r * (6 - 2.2 * P);
+    for (const s of [-1, 1]) {
+      const fx_ = x + Math.cos(pa) * dist * s, fy_ = y + Math.sin(pa) * dist * s;
+      const gr = g.createRadialGradient(fx_, fy_, 0, fx_, fy_, r * 3.2);
+      gr.addColorStop(0, `rgba(160,70,55,${.28 * P})`); gr.addColorStop(1, 'rgba(160,70,55,0)');
+      g.fillStyle = gr; circle(g, fx_, fy_, r * 3.2);
+    }
+    const gr = g.createRadialGradient(x, y, 0, x, y, r * 4);
+    gr.addColorStop(0, `rgba(255,238,228,${.55 * P})`); gr.addColorStop(1, 'rgba(255,238,228,0)');
+    g.fillStyle = gr; circle(g, x, y, r * 4);
+  }
+  let gr = g.createRadialGradient(x, y, r * .6, x, y, r * 2);
+  gr.addColorStop(0, 'rgba(110,50,35,.3)'); gr.addColorStop(1, 'rgba(110,50,35,0)');
+  g.fillStyle = gr; circle(g, x, y, r * 2);
+  gr = g.createRadialGradient(x - r * .2, y - r * .2, 0, x, y, r);
+  gr.addColorStop(0, '#463629'); gr.addColorStop(.7, '#2b211a'); gr.addColorStop(1, '#5a3f30');
+  g.fillStyle = gr; circle(g, x, y, r);
+  g.fillStyle = 'rgba(255,255,255,.28)'; circle(g, x - r * .35, y - r * .35, r * .22);
+  if (p.big && p.state === 'idle') {
+    const tw = (Math.sin(p.t * 3) + 1) / 2;
+    g.save(); g.globalAlpha = .4 + tw * .5; g.strokeStyle = '#fff6c8'; g.lineWidth = 1.5 * S;
+    const s = r * (1.6 + tw * .5), cx = x + r * 1.3, cy = y - r * 1.3;
+    g.beginPath(); g.moveTo(cx - s * .5, cy); g.lineTo(cx + s * .5, cy); g.moveTo(cx, cy - s * .5); g.lineTo(cx, cy + s * .5); g.stroke();
+    g.restore();
+  }
+}
+function drawPorePlug(g, p) {
+  if (p.state === 'done' || p.ext < .3) return;
+  const x = p.nx * W, y = p.ny * H, r = p.ru * S;
+  let ph = p.phase;
+  if (p.state === 'hold') {
+    if (p.p >= p.lo && p.p <= p.hi) ph += Math.sin(p.t * 45) * .18;
+    else if (p.p > p.hi) ph += Math.sin(p.t * 70) * .3;
+  } else if (p.state === 'extract') ph += Math.sin(p.t * 30) * .25;
+  drawPlug(g, x, y, p.ang, p.ext * S, r * .95, p.curl, ph);
+}
+
+function drawPack(g) {
+  const { sx, sy, sw, sh } = pack;
+  if (pack.done) {
+    // trophy view: the back of the sheet with everything it pulled out
+    const k = clamp(pack.doneT / .5, 0, 1), e = 1 - Math.pow(1 - k, 3);
+    g.fillStyle = `rgba(60,25,15,${.45 * e})`; g.fillRect(0, 0, W, H);
+    g.save();
+    g.translate(W / 2, H * .4); g.rotate(-.05 * e); g.scale(.6 + .35 * e, .6 + .35 * e);
+    g.translate(-sw / 2, -sh / 2);
+    g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 20 * S; g.shadowOffsetY = 8 * S;
+    g.fillStyle = '#f2ebd9'; rrPath(g, 0, 0, sw, sh, 14 * S); g.fill();
+    g.shadowColor = 'transparent';
+    for (const q of pack.plugs) drawSpike(g, (1 - q.u) * sw, q.v * sh, q);
+    g.restore();
+    return;
+  }
+  const px = sx + pack.peel * sw;
+  g.save();
+  g.shadowColor = 'rgba(90,40,25,.25)'; g.shadowBlur = 10 * S; g.shadowOffsetY = 3 * S;
+  rrPath(g, sx, sy, sw, sh, 14 * S);
+  g.save(); g.clip();
+  g.beginPath(); g.rect(px, sy - 4, sx + sw - px + 4, sh + 8); g.clip();
+  g.shadowColor = 'transparent';
+  g.fillStyle = '#fbfaf6'; g.fillRect(sx, sy, sw, sh);
+  g.fillStyle = 'rgba(200,190,175,.35)';
+  const step = 6 * S;
+  for (let yy = sy + step / 2; yy < sy + sh; yy += step)
+    for (let xx = sx + ((yy / step) % 2 ? step / 2 : 0); xx < sx + sw; xx += step) g.fillRect(xx, yy, 1.1 * S, 1.1 * S);
+  g.fillStyle = 'rgba(190,120,100,.35)'; g.font = `800 ${16 * S}px system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('はがしてね →', sx + sw / 2, sy + sh / 2);
+  g.restore();
+  g.restore();
+  if (pack.peel > 0) {
+    // the peeled part folds back over the top, showing the sticky side
+    const k = .62, fw = k * (px - sx), lift = 6 * S;
+    g.save();
+    g.fillStyle = 'rgba(70,30,20,.18)';
+    g.fillRect(px, sy + 4 * S, fw + 6 * S, sh);
+    const gr = g.createLinearGradient(px, 0, px + Math.min(fw, 24 * S), 0);
+    gr.addColorStop(0, '#d8cdb6'); gr.addColorStop(1, '#f2ebd9');
+    g.fillStyle = gr;
+    rrPath(g, px, sy - lift, Math.max(fw, 1), sh + lift * 2, Math.min(12 * S, fw / 2));
+    g.fill();
+    for (const q of pack.plugs) {
+      if (!q.got) continue;
+      const X = sx + q.u * sw;
+      drawSpike(g, px + k * (px - X), sy - lift + q.v * (sh + lift * 2), q);
+    }
+    g.restore();
+  }
+}
+function drawSpike(g, x, y, q) {
+  g.strokeStyle = '#f1e4bd'; g.lineWidth = 2.2 * S; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x, y); g.lineTo(x + q.lean * 1.5 * S, y - q.l * S); g.stroke();
+  g.fillStyle = '#3a2c22'; circle(g, x, y, 1.4 * S);
+}
+
+function drawLoupe(g) {
+  const { p, lx, ly, L, a, zoom } = focus;
+  const x = p.nx * W, y = p.ny * H;
+  const ext = p.ext * S;
+  const cx = x + Math.cos(p.ang) * ext * .45, cy = y + Math.sin(p.ang) * ext * .45;
+  const sc = .7 + .3 * a;
+  g.save();
+  g.globalAlpha = a;
+  g.translate(lx, ly); g.scale(sc, sc);
+  g.shadowColor = 'rgba(60,20,10,.35)'; g.shadowBlur = 14 * S; g.shadowOffsetY = 5 * S;
+  g.fillStyle = '#fff'; circle(g, 0, 0, L + 3 * S);
+  g.shadowColor = 'transparent';
+  g.save(); g.beginPath(); g.arc(0, 0, L, 0, TAU); g.clip();
+  g.fillStyle = '#d9987c'; g.fillRect(-L, -L, L * 2, L * 2);
+  g.scale(zoom, zoom); g.translate(-cx, -cy);
+  g.drawImage(scene, 0, 0, W, H);
+  g.restore();
+  // pressure gauge ring
+  const R = L + 11 * S, lw = 9 * S, a0 = -Math.PI / 2;
+  g.lineCap = 'butt'; g.lineWidth = lw;
+  g.strokeStyle = 'rgba(80,35,25,.35)'; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke();
+  g.strokeStyle = '#34d36f'; g.beginPath(); g.arc(0, 0, R, a0 + p.lo * TAU, a0 + p.hi * TAU); g.stroke();
+  g.strokeStyle = '#f97316'; g.beginPath(); g.arc(0, 0, R, a0 + p.hi * TAU, a0 + TAU); g.stroke();
+  const P = clamp(p.p, 0, 1);
+  g.strokeStyle = '#fff'; g.lineWidth = lw * .45; g.lineCap = 'round';
+  g.beginPath(); g.arc(0, 0, R, a0, a0 + Math.max(.001, P) * TAU); g.stroke();
+  const na = a0 + P * TAU;
+  g.fillStyle = '#fff'; g.strokeStyle = '#7a3a26'; g.lineWidth = 2 * S;
+  g.beginPath(); g.arc(Math.cos(na) * R, Math.sin(na) * R, lw * .75, 0, TAU); g.fill(); g.stroke();
+  // label
+  let label = 'ギュ〜…', col = '#7a3a26';
+  if (p.state === 'extract') { label = 'ニュルルッ!'; col = '#16a34a'; }
+  else if (P >= p.lo && P <= p.hi) { label = '今だ! はなして!'; col = '#16a34a'; }
+  else if (P > p.hi) { label = 'いたたた!'; col = '#ea580c'; }
+  g.font = `900 ${16 * S}px system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 4 * S; g.strokeStyle = '#fff'; g.lineJoin = 'round';
+  g.strokeText(label, 0, -R - 16 * S); g.fillStyle = col; g.fillText(label, 0, -R - 16 * S);
+  g.restore();
+}
+
+function render() {
+  const g = sctx;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.drawImage(skinTex, 0, 0, W, H);
+  for (const p of pores) drawPore(g, p);
+  for (const p of pores) if (p !== held) drawPorePlug(g, p);
+  if (held) drawPorePlug(g, held);
+  for (const f of fx) {
+    g.fillStyle = `rgba(${f.c},${clamp(f.life / f.max, 0, 1)})`;
+    if (f.star) { const s = f.r * 1.6; g.save(); g.translate(f.x, f.y); g.rotate(f.life * 6); g.fillRect(-s, -s * .2, s * 2, s * .4); g.fillRect(-s * .2, -s, s * .4, s * 2); g.restore(); }
+    else circle(g, f.x, f.y, f.r);
+  }
+  if (pack) drawPack(g);
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (shake > .01) {
+    ctx.fillStyle = '#d9987c'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(scene, rand(-shake, shake) * DPR, rand(-shake, shake) * DPR);
+  } else ctx.drawImage(scene, 0, 0);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (focus) drawLoupe(ctx);
+  for (const f of flyers) {
+    const t = f.t, e = t * t * (3 - 2 * t);
+    const tx = W / 2 - 60, ty = 30;
+    const x = (1 - e) * (1 - e) * f.sx + 2 * (1 - e) * e * f.sx + e * e * tx;
+    const y = (1 - e) * (1 - e) * f.sy + 2 * (1 - e) * e * (f.sy - 160 * S) + e * e * ty;
+    const len = f.lenU * S, s = 1 - .6 * e;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(f.spin * t); ctx.scale(s, s);
+    ctx.globalAlpha = 1 - Math.max(0, t - .85) / .15;
+    drawPlug(ctx, -Math.cos(f.ang) * len / 2, -Math.sin(f.ang) * len / 2, f.ang, len, f.wU * S, f.curl, f.phase + t * 8);
+    ctx.restore();
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  for (const t of texts) {
+    const a = clamp(1.3 - t.t, 0, 1), pop = t.t < .12 ? .6 + t.t / .12 * .4 : 1;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(t.x, t.y); ctx.scale(pop, pop);
+    ctx.font = `900 ${t.size * S}px system-ui,sans-serif`;
+    ctx.lineWidth = 4.5 * S; ctx.strokeStyle = '#fff'; ctx.strokeText(t.text, 0, 0);
+    ctx.fillStyle = t.color; ctx.fillText(t.text, 0, 0);
+    ctx.restore();
+  }
+}
+
+/* ======================= HUD / overlays ======================= */
+function updateHud() {
+  $('score').textContent = score.toLocaleString() + ' 点';
+  const c = $('combo');
+  if (combo >= 2) { c.style.display = 'block'; c.textContent = combo + ' コンボ!'; } else c.style.display = 'none';
+  const left = $('left');
+  if (mode === 'pack' && pack) left.textContent = `パック ${pack.got}本`;
+  else left.textContent = `のこり ${remaining()}`;
+}
+let bumpT = 0;
+function bumpScore() { const el = $('score'); el.classList.add('bump'); clearTimeout(bumpT); bumpT = setTimeout(() => el.classList.remove('bump'), 120); }
+function setHint(t) { $('hint').textContent = t; }
+function show(id) { for (const o of document.querySelectorAll('.ov')) o.classList.toggle('show', o.id === id); }
+function startSqueeze() {
+  mode = 'squeeze'; show(null);
+  setHint('黒いポツポツを長押し → 緑ゾーンで指をはなす!');
+  updateHud();
+}
+function nextNose() { perfects = 0; bestCombo = 0; newRound(); startSqueeze(); }
+
+function syncToggles() {
+  $('bSound').textContent = soundOn ? '🔊' : '🔇'; $('bSound').classList.toggle('off', !soundOn);
+  $('bVib').classList.toggle('off', !vibOn);
+  if (master) master.gain.value = soundOn ? 1 : 0;
+}
+$('bSound').addEventListener('click', () => { soundOn = !soundOn; store.set('sound', soundOn); initAudio(); syncToggles(); });
+$('bVib').addEventListener('click', () => { vibOn = !vibOn; store.set('vib', vibOn); syncToggles(); haptic(30, true); });
+$('bStart').addEventListener('click', () => { initAudio(); haptic(20, true); startSqueeze(); });
+$('bPack').addEventListener('click', () => { initAudio(); show(null); startPack(); });
+$('bNext1').addEventListener('click', () => { initAudio(); nextNose(); });
+$('bNext2').addEventListener('click', () => { initAudio(); score = 0; nextNose(); });
+
+/* ======================= Boot ======================= */
+addEventListener('resize', resize);
+resize();
+newRound();
+syncToggles();
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  update(dt); render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
